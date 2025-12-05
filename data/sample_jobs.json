@@ -1,0 +1,103 @@
+[
+  {
+    "id": "job-001",
+    "title": "Senior Data Scientist, Product Analytics",
+    "company": "LinkedIn",
+    "location": "San Francisco, CA (Hybrid)",
+    "company_likability": 4.3,
+    "min_education": "Master's",
+    "last_role_targets": ["data scientist", "product analyst", "machine learning engineer"],
+    "skills": [
+      "python",
+      "sql",
+      "statistics",
+      "machine learning",
+      "experimentation",
+      "product analytics",
+      "storytelling",
+      "tableau"
+    ],
+    "highlights": [
+      "Partner with product to shape experimentation roadmaps.",
+      "Guide junior scientists on model design.",
+      "Translate complex analysis into strategic recommendations."
+    ],
+    "linkedin_url": "https://www.linkedin.com/jobs/view/123456",
+    "salary_range": "$180k-$210k"
+  },
+  {
+    "id": "job-002",
+    "title": "AI Solutions Architect",
+    "company": "Microsoft",
+    "location": "Remote (US)",
+    "company_likability": 4.4,
+    "min_education": "Bachelor's",
+    "last_role_targets": ["ml engineer", "ai engineer", "software architect"],
+    "skills": [
+      "python",
+      "azure",
+      "mlops",
+      "prompt engineering",
+      "distributed systems",
+      "stakeholder management",
+      "presentation"
+    ],
+    "highlights": [
+      "Design enterprise AI reference architectures.",
+      "Lead executive workshops on responsible AI.",
+      "Own deployment blueprints for regulated industries."
+    ],
+    "linkedin_url": "https://www.linkedin.com/jobs/view/234567",
+    "salary_range": "$200k-$230k"
+  },
+  {
+    "id": "job-003",
+    "title": "Product Manager, Talent Intelligence",
+    "company": "Workday",
+    "location": "Austin, TX",
+    "company_likability": 4.1,
+    "min_education": "Bachelor's",
+    "last_role_targets": ["product manager", "program manager", "talent acquisition lead"],
+    "skills": [
+      "roadmapping",
+      "talent analytics",
+      "sql",
+      "user research",
+      "executive communication",
+      "experimentation",
+      "metrics"
+    ],
+    "highlights": [
+      "Own the north-star vision for Workday Talent Intelligence platform.",
+      "Collaborate with ML partners to ship explainable features.",
+      "Influence go-to-market messaging across HR personas."
+    ],
+    "linkedin_url": "https://www.linkedin.com/jobs/view/345678",
+    "salary_range": "$170k-$190k"
+  },
+  {
+    "id": "job-004",
+    "title": "University Program Manager",
+    "company": "Meta",
+    "location": "Menlo Park, CA",
+    "company_likability": 3.9,
+    "min_education": "Bachelor's",
+    "last_role_targets": ["university recruiter", "program manager", "people ops"],
+    "skills": [
+      "campus recruiting",
+      "event planning",
+      "stakeholder management",
+      "budgeting",
+      "data analysis",
+      "crm",
+      "communication"
+    ],
+    "highlights": [
+      "Deliver Meta's internship recruiting strategy across North America.",
+      "Use data to improve funnel yield by 20%.",
+      "Own partnerships with top CS programs."
+    ],
+    "linkedin_url": "https://www.linkedin.com/jobs/view/456789",
+    "salary_range": "$150k-$175k"
+  }
+]

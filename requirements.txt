@@ -1,0 +1,8 @@
+streamlit
+pandas==2.2.2
+rapidfuzz==3.9.3
+pypdf==4.2.0
+python-docx==0.8.11
+altair==4.2.2
+openai==1.37.1
+python-dotenv==1.0.1

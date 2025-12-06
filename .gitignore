@@ -7,3 +7,7 @@ venv/
 *.pyd
 *.swp
 *.swo
+.DS_Store
+.idea/
+.vscode/
+*.Docx

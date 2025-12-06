@@ -5,7 +5,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, Sequence, Set, Tuple, Union
 
 import pandas as pd
 import streamlit as st
@@ -56,6 +56,51 @@ DEGREE_DISPLAY = {
     "mba": "MBA",
     "phd": "PhD",
 }
+
+SECTION_KEYWORDS = {
+    "experience",
+    "professional experience",
+    "work experience",
+    "summary",
+    "education",
+    "certifications",
+    "licenses",
+    "publications",
+    "research",
+    "papers",
+    "projects",
+    "personal projects",
+    "skills",
+}
+
+PUBLICATION_HINTS = [
+    "conference",
+    "journal",
+    "proceedings",
+    "publication",
+    "arxiv",
+    "symposium",
+    "workshop",
+    "cited",
+    "transaction",
+    "press",
+]
+
+MONTH_TOKENS = [
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "sept",
+    "oct",
+    "nov",
+    "dec",
+]
 
 SAMPLE_RESUME = """
 Alex Taylor
@@ -205,6 +250,9 @@ def hide_index(df: pd.DataFrame):
 def build_resume_strength_fallbacks(
     resume_skill_stats: List[Tuple[str, int]],
     resume_roles: List[str],
+    certifications: List[str],
+    projects: List[str],
+    publications: List[str],
 ) -> Tuple[List[str], List[str]]:
     strengths: List[str] = []
     for role in resume_roles[:3]:
@@ -213,6 +261,18 @@ def build_resume_strength_fallbacks(
         if len(strengths) >= 5:
             break
         strengths.append(f"Demonstrated proficiency in {format_skill_label(skill)} across projects.")
+    for cert in certifications:
+        if len(strengths) >= 5:
+            break
+        strengths.append(f"Credentialed in {cert} to validate expertise.")
+    for project in projects:
+        if len(strengths) >= 5:
+            break
+        strengths.append(f"Delivered project: {project}.")
+    for publication in publications:
+        if len(strengths) >= 5:
+            break
+        strengths.append(f"Published work: {publication}.")
     filler_strengths = [
         "Shows adaptable experience across multiple roles.",
         "Communicates impact-oriented achievements.",
@@ -260,8 +320,17 @@ def generate_resume_highlights(
     resume_text: str,
     resume_skill_stats: List[Tuple[str, int]],
     resume_roles: List[str],
+    certifications: List[str],
+    projects: List[str],
+    publications: List[str],
 ) -> Tuple[List[str], List[str]]:
-    fallback = build_resume_strength_fallbacks(resume_skill_stats, resume_roles)
+    fallback = build_resume_strength_fallbacks(
+        resume_skill_stats,
+        resume_roles,
+        certifications,
+        projects,
+        publications,
+    )
     if model_client is None:
         if MODEL_CLIENT_ERROR:
             _warn_ai_once(MODEL_CLIENT_ERROR)
@@ -276,6 +345,10 @@ Improvements:
 1. ...
 5. ...
 Each bullet must be a single-sentence, action-oriented insight. Focus on resume evidence—not generic praise.
+
+Certifications: {', '.join(certifications) if certifications else 'Not explicitly listed'}
+Projects: {', '.join(projects) if projects else 'Not explicitly listed'}
+Publications: {', '.join(publications) if publications else 'Not explicitly listed'}
 
 Resume:
 {resume_text[:2000]}
@@ -345,30 +418,186 @@ Respond with 3 numbered tips focused on resume, skill, or education improvements
     return ai_suggestions if ai_suggestions else fallback
 
 
-def extract_section(text: str, header_keyword: str) -> str:
+def _looks_like_job_header(line: str) -> bool:
+    normalized = line.lower()
+    if " | " in line and any(char.isdigit() for char in line):
+        return True
+    if any(month in normalized for month in MONTH_TOKENS) and (
+        " - " in line or "–" in line or "—" in line
+    ):
+        return True
+    return False
+
+
+def _is_upper_heading(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped:
+        return False
+    words = stripped.replace("/", " ").split()
+    letters = [char for char in stripped if char.isalpha()]
+    if not letters:
+        return False
+    if stripped.isupper() and len(words) <= 12:
+        return True
+    upper_ratio = sum(char.isupper() for char in letters) / len(letters)
+    return upper_ratio >= 0.85 and len(words) <= 6
+
+
+def extract_sections(text: str, header_keywords: Iterable[str] | str) -> List[str]:
     lines = text.splitlines()
-    capture = False
-    collected: List[str] = []
-    header_lower = header_keyword.lower()
-    for line in lines:
-        stripped = line.strip()
+    sections: List[str] = []
+    bucket: List[str] = []
+    keywords = (
+        {header_keywords.lower()}
+        if isinstance(header_keywords, str)
+        else {keyword.lower() for keyword in header_keywords}
+    )
+
+    def matches_targets(line_lower: str) -> bool:
+        return any(keyword in line_lower for keyword in keywords)
+
+    capturing = False
+    for raw_line in lines:
+        stripped = raw_line.strip()
         if not stripped:
-            if capture and collected:
-                break
             continue
-        lower_line = stripped.lower()
-        if not capture:
-            if header_lower in lower_line:
-                capture = True
+        lower = stripped.lower()
+        target_hit = matches_targets(lower)
+        if target_hit:
+            if capturing and bucket:
+                sections.append("\n".join(bucket).strip())
+                bucket = []
+            capturing = True
             continue
-        if stripped.isupper() and len(stripped.split()) <= 3:
-            break
-        collected.append(stripped)
-    return "\n".join(collected)
+        if not capturing:
+            continue
+        if _is_upper_heading(stripped) and not matches_targets(lower):
+            if bucket:
+                sections.append("\n".join(bucket).strip())
+                bucket = []
+            capturing = False
+            continue
+        if _looks_like_job_header(stripped):
+            if bucket:
+                sections.append("\n".join(bucket).strip())
+                bucket = []
+            capturing = False
+            continue
+        bucket.append(stripped)
+
+    if capturing and bucket:
+        sections.append("\n".join(bucket).strip())
+
+    return sections
+
+
+def extract_section(text: str, header_keywords: Iterable[str] | str) -> str:
+    sections = extract_sections(text, header_keywords)
+    return sections[0] if sections else ""
 
 
 def extract_education_section(text: str) -> str:
     return extract_section(text, "education")
+
+
+def extract_section_items(
+    section_text: Union[str, Sequence[str]], max_items: int = 5
+) -> List[str]:
+    items: List[str] = []
+    if isinstance(section_text, str):
+        sources = [section_text]
+    else:
+        sources = list(section_text)
+    if not any(sources):
+        return items
+    for source in sources:
+        for raw_line in (source or "").splitlines():
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            cleaned = stripped.lstrip("-•–—*0123456789. ").strip()
+            if not cleaned:
+                continue
+            if cleaned not in items:
+                items.append(cleaned)
+            if len(items) >= max_items:
+                return items
+    return items
+
+
+def extract_certifications(text: str, max_items: int = 5) -> List[str]:
+    sections = extract_sections(text, ["certifications", "licenses", "credentials"])
+    return extract_section_items(sections, max_items)
+
+
+def extract_projects(text: str, max_items: int = 5) -> List[str]:
+    sections = extract_sections(
+        text,
+        ["projects", "selected projects", "notable projects", "personal projects"],
+    )
+    filtered_sections = []
+    for section in sections:
+        lines = [line.strip() for line in section.splitlines() if line.strip()]
+        if any("project" in line.lower() or " – " in line or " - " in line for line in lines):
+            filtered_sections.append(section)
+    if filtered_sections:
+        sections = filtered_sections
+
+    def consolidated(lines: List[str]) -> List[str]:
+        combined: List[str] = []
+        separators = [" - ", " – ", " — "]
+        for line in lines:
+            normalized = line.rstrip("-").strip()
+            if not normalized:
+                continue
+            looks_like_title = any(
+                sep in normalized for sep in separators
+            ) or normalized.lower().startswith(("project", "personal project"))
+            if looks_like_title:
+                combined.append(normalized)
+            elif combined:
+                combined[-1] = f"{combined[-1]} {normalized}".strip()
+        return combined
+
+    items = consolidated(extract_section_items(sections, max_items * 4))
+    if not items:
+        experience = extract_section(text, "experience") or text
+        for line in experience.splitlines():
+            if "project" in line.lower():
+                cleaned = line.strip().lstrip("-•–—* ").strip()
+                if cleaned and cleaned not in items:
+                    items.append(cleaned)
+                if len(items) >= max_items:
+                    break
+    return items[:max_items]
+
+
+def extract_publications(text: str, max_items: int = 5) -> List[str]:
+    sections = extract_sections(text, ["publications", "research", "papers"])
+    items = extract_section_items(sections, max_items * 2)
+    prioritized = [
+        item
+        for item in items
+        if any(hint in item.lower() for hint in PUBLICATION_HINTS)
+    ]
+    source = prioritized if prioritized else items
+    return source[:max_items]
+
+
+def build_portfolio_keywords(
+    certifications: List[str],
+    projects: List[str],
+    publications: List[str],
+) -> Set[str]:
+    tokens: Set[str] = set()
+    for entry in certifications + projects + publications:
+        lower = entry.lower()
+        for token in re.split(r"[^a-z0-9+]+", lower):
+            cleaned = token.strip()
+            if len(cleaned) < 3:
+                continue
+            tokens.add(cleaned)
+    return tokens
 
 
 def _format_degree_label(raw_label: str) -> str:
@@ -480,12 +709,27 @@ def score_job(
     resume_skills: List[str],
     resume_degree_rank: int,
     degree_label: str,
+    portfolio_keywords: Set[str],
 ) -> Dict:
     title_score = compute_role_alignment_score(job["title"], resume_roles)
     skill_overlap = len(set(resume_skills) & set(map(str.lower, job["skills"]))) / max(len(job["skills"]), 1)
     required_rank = DEGREE_RANK.get(job["min_education"].split()[0].lower(), 1)
     education_score = 1 if resume_degree_rank >= required_rank else 0
-    final_score = (0.5 * title_score / 100) + (0.35 * skill_overlap) + (0.15 * education_score)
+    job_tokens: Set[str] = set()
+    for source in job.get("skills", []):
+        job_tokens.update(re.split(r"[^a-z0-9+]+", source.lower()))
+    for highlight in job.get("highlights", []):
+        job_tokens.update(re.split(r"[^a-z0-9+]+", highlight.lower()))
+    job_tokens = {token for token in job_tokens if len(token) >= 3}
+    portfolio_overlap = (
+        len(job_tokens & portfolio_keywords) / max(len(job_tokens), 1) if job_tokens else 0
+    )
+    final_score = (
+        0.45 * (title_score / 100)
+        + 0.3 * skill_overlap
+        + 0.15 * education_score
+        + 0.1 * portfolio_overlap
+    )
 
     resume_skill_set = set(resume_skills)
     missing_skills = [
@@ -542,7 +786,18 @@ def main() -> None:
     resume_skill_stats = extract_resume_skill_stats(resume_text, all_skills)
     resume_skills = [skill for skill, _ in resume_skill_stats]
     industry_skill_stats = compute_industry_top_skills(jobs, last_role)
-    resume_strengths, resume_gaps = generate_resume_highlights(resume_text, resume_skill_stats, resume_roles)
+    certifications = extract_certifications(resume_text)
+    projects = extract_projects(resume_text)
+    publications = extract_publications(resume_text)
+    portfolio_keywords = build_portfolio_keywords(certifications, projects, publications)
+    resume_strengths, resume_gaps = generate_resume_highlights(
+        resume_text,
+        resume_skill_stats,
+        resume_roles,
+        certifications,
+        projects,
+        publications,
+    )
 
     st.subheader("Resume summary")
     st.write(f"**Last detected role:** {last_role}")
@@ -574,6 +829,28 @@ def main() -> None:
         else:
             st.write("Add explicit skill keywords to highlight your experience.")
 
+    st.markdown("### Credentials, projects, and publications")
+    st.markdown("**Certifications & licenses:**")
+    if certifications:
+        for idx, cert in enumerate(certifications[:5], start=1):
+            st.write(f"{idx}. {cert}")
+    else:
+        st.write("List certifications or credentials to boost credibility.")
+
+    st.markdown("**Projects / Personal projects:**")
+    if projects:
+        for idx, proj in enumerate(projects[:5], start=1):
+            st.write(f"{idx}. {proj}")
+    else:
+        st.write("Add a 'Projects' or 'Personal Projects' section with measurable outcomes.")
+
+    st.markdown("**Publications / Research:**")
+    if publications:
+        for idx, pub in enumerate(publications[:5], start=1):
+            st.write(f"{idx}. {pub}")
+    else:
+        st.write("Share publications, talks, or research to stand out.")
+
     st.markdown("### Resume insights")
     insight_col1, insight_col2 = st.columns(2)
     with insight_col1:
@@ -586,7 +863,16 @@ def main() -> None:
             st.write(f"{idx}. {item}")
 
     scored_jobs = [
-        score_job(job, resume_text, resume_roles, resume_skills, degree_rank, degree_label) for job in jobs
+        score_job(
+            job,
+            resume_text,
+            resume_roles,
+            resume_skills,
+            degree_rank,
+            degree_label,
+            portfolio_keywords,
+        )
+        for job in jobs
     ]
     scored_jobs.sort(key=lambda item: item["Confidence %"], reverse=True)
 

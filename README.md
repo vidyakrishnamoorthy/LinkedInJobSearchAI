@@ -1,47 +1,48 @@
 # LinkedIn Job Search AI
 
-Streamlit prototype that ingests a resume, infers the most recent role and education, and ranks LinkedIn-style openings with confidence scores, company likability, and personalized improvement ideas.
+Resume-aware Streamlit app that ingests a CV, reconstructs recent role history, surfaces certifications/projects/publications, and ranks LinkedIn-style openings with confidence, likability, and tailored coaching.
 
-## Features
-- Upload PDF, DOCX, or TXT resumes (or use the built-in sample profile).
-- Heuristic parsing for latest role title, highest degree, and explicit skills.
-- Curated LinkedIn-style dataset (`data/sample_jobs.json`) scored on role fit, skills overlap, and education match.
-- Confidence %, employee-reported likability, salary band, and three growth suggestions per role.
+## What It Does
+- **Resume ingestion** – Upload PDF/DOCX/TXT (or use the sample). Parser extracts role timeline (newest → oldest), degree, skills, certifications, projects, and publications.
+- **Industry benchmarking** – Cross-references the resume with the curated job feed (`data/sample_jobs.json`) to highlight the five most requested skills for similar roles and the five most explicit skills the candidate lists.
+- **Credential spotlight** – Displays top certifications, notable projects (incl. Personal Projects), and publications plus feeds them into AI summarization so strengths/improvement tips stay grounded.
+- **Role matching** – Scores each job on weighted title alignment (decays for older roles), skill overlap, and education fit, then lists confidence %, employee likability, salary, and AI-generated gap advice.
+- **AI resume coach** – Produces five strengths and five improvement areas plus job-specific uplift tips using the OpenAI Responses API (falls back to heuristics if the key/model is unavailable).
 
 ## Getting Started
-1. Create a virtual environment (optional).
-2. Install dependencies:
+1. (Optional) create/activate a virtualenv.
+2. Install deps:
    ```bash
    pip install -r requirements.txt
    ```
-3. Launch the Streamlit app:
+3. Provide your OpenAI key via `.env` (`OPENAI_API_KEY=...`) or environment variable.
+4. Launch the app:
    ```bash
    streamlit run app.py
    ```
-4. Upload your resume or toggle the sample profile, optionally add context, and review the ranked opportunities.
+5. Upload a resume or toggle the built-in sample, optionally add context in the sidebar, and review the dashboard + matched roles.
 
 ## Customizing the Job Feed
-Drop fresh job data into `data/sample_jobs.json` using the same schema (title, company, skills, role targets, education, etc.). The app automatically:
-- Parses the candidate’s entire role history (newest → oldest) and weights fuzzy matching toward recent titles.
-- Compares resume skill frequencies against the aggregated skills from your jobs to highlight industry focus areas.
-- Generates AI-backed resume strengths/improvements plus role-specific gap tips.
+1. Edit `data/sample_jobs.json` (same schema: id, title, company, location, company_likability, min_education, last_role_targets, skills, highlights, linkedin_url, salary_range).
+2. Restart/reload Streamlit; the app will automatically:
+   - Weight fuzzy title matching toward the newest resume roles while still considering older roles.
+   - Aggregate skills from relevant jobs to derive the “industry focus” top 5 list.
+   - Compare those to resume skill frequencies to expose gaps.
+   - Thread certifications, Projects/Personal Projects, and publications into the AI prompts so coaching references the candidate’s artifacts and portfolio keywords inform matching.
+3. Adjust heuristic weights or add fields (geo, compensation tiers, interview score) inside `app.py` if your dataset provides them.
 
-Adjust the heuristics in `app.py` to incorporate additional metadata (comp bands, locations, teams) or to tweak the weighting of role recency, skill overlap, and education.
+## Testing / Tooling
+- Static check:
+  ```bash
+  python -m py_compile app.py
+  ```
+- Run Streamlit (best “test” because it exercises parsing + AI calls):
+  ```bash
+  streamlit run app.py
+  ```
 
-## Testing
-Add a file env with your openAI key OPENAI_API_KEY
-
-Basic syntax check:
-```bash
-python -m py_compile app.py
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
-Run the Streamlit app to exercise the full flow interactively.
-
-## Next Ideas
-- Hook up to a live LinkedIn or internal job feed via API / scraping pipeline.
-- Swap heuristics with an LLM or embedding model for richer skill extraction.
-- Persist user history and feedback to personalize recommendations.
-- Add export/sharing of tailored outreach notes.
+## Next Steps / Ideas
+1. Replace the static JSON with a live LinkedIn/ATS feed.
+2. Swap heuristics for embedding search or a profile graph to match roles.
+3. Persist user feedback to fine-tune weights and promote personally relevant jobs.
+4. Generate outreach emails or interview prep notes from the same resume/job context.
